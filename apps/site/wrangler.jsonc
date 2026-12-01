@@ -14,7 +14,9 @@
     { "pattern": "www.falcocafe.com.ar", "custom_domain": true },
   ],
   // El token de Cloudflare Web Analytics. Vacío (en desarrollo), no se mide.
-  "vars": { "CF_BEACON_TOKEN": "" },
+  // CLARITY_ID: el proyecto de Microsoft Clarity. No es secreto; sólo se carga
+  // en el sitio publicado (src/layouts/Base.astro).
+  "vars": { "CF_BEACON_TOKEN": "", "CLARITY_ID": "zmb3ysccqx" },
   "assets": { "directory": "dist", "binding": "ASSETS" },
   "d1_databases": [
     {
