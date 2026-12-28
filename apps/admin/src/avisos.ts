@@ -22,6 +22,7 @@ const AVISOS: Record<string, Aviso> = {
   tolva: { titulo: "Guardado. Ya se ve en el sitio.", detalle: "La home ya muestra {que} en tolva." },
   cafe: { titulo: "Guardado.", detalle: "{que} quedó guardado en la lista de tolva." },
   orden: { titulo: "Guardado. Ya se ve en el sitio.", detalle: "El estante ya sale en el orden nuevo." },
+  "orden-ocultos": { titulo: "Guardado.", detalle: "Los ocultos ya están en el orden nuevo. En la tienda no cambia nada." },
   producto: { titulo: "Guardado. Ya se ve en el sitio.", detalle: "{que} quedó actualizado en la tienda." },
   "producto-borrado": { titulo: "Borrado.", detalle: "{que} ya no está en la tienda." },
   foto: { titulo: "Guardado. Ya se ve en el sitio.", detalle: "La foto nueva ya está en el sitio." },
@@ -46,5 +47,5 @@ export function avisoDe(url: URL): Aviso | null {
 export function conAviso(ruta: string, clave: string, que?: string): string {
   const params = new URLSearchParams({ guardado: clave });
   if (que) params.set("que", que);
-  return `${ruta}?${params}`;
+  return `${ruta}${ruta.includes("?") ? "&" : "?"}${params}`;
 }

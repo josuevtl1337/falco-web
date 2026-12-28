@@ -4,6 +4,7 @@ import { listShelfForAdmin, reorderShelf } from "@falco/db";
 import { formatArs } from "@falco/domain";
 import Admin from "../../layouts/Admin.astro";
 import { conAviso } from "../../avisos";
+import { combinarOrden, moverUno } from "../../orden";
 
 type Estante = "coffee" | "kits";
 const ESTANTES: { id: Estante; titulo: string }[] = [
@@ -11,32 +12,45 @@ const ESTANTES: { id: Estante; titulo: string }[] = [
   { id: "kits", titulo: "Kits y accesorios" },
 ];
 
+// Dos pestañas: lo que se ve en la tienda (la de siempre) y lo oculto.
+const verOcultos = Astro.url.searchParams.get("ver") === "ocultos";
+const ruta = verOcultos ? "/productos?ver=ocultos" : "/productos";
+
 let problema = "";
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   const estante = form.get("shelf") === "coffee" ? "coffee" : "kits";
   const accion = form.get("accion");
-  let ids = (await listShelfForAdmin(env.DB, estante)).map((p) => p.id);
+  const todos = await listShelfForAdmin(env.DB, estante);
+  const pestana = todos.filter((p) => p.isVisible !== verOcultos).map((p) => p.id);
+  const nuevo =
+    accion === "ordenar"
+      ? // El orden que quedó después de arrastrar.
+        String(form.get("ids") ?? "").split(",").filter(Boolean).map(Number)
+      : // Subir o bajar uno: se intercambia con el de al lado en esta pestaña.
+        moverUno(pestana, Number(form.get("id")), accion === "subir" ? "subir" : "bajar");
 
-  if (accion === "ordenar") {
-    // El orden que quedó después de arrastrar.
-    ids = String(form.get("ids") ?? "").split(",").filter(Boolean).map(Number);
+  const ids = combinarOrden(todos.map((p) => p.id), pestana, nuevo);
+  if (ids) {
+    const r = await reorderShelf(env.DB, estante, ids, Astro.locals.email);
+    if (r.ok) return Astro.redirect(conAviso(ruta, verOcultos ? "orden-ocultos" : "orden"), 303);
+    problema = r.reason ?? "No se pudo guardar el orden.";
   } else {
-    // Subir o bajar uno: se intercambia con el de al lado.
-    const id = Number(form.get("id"));
-    const i = ids.indexOf(id);
-    const j = accion === "subir" ? i - 1 : i + 1;
-    if (i >= 0 && j >= 0 && j < ids.length) [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    problema = "La lista cambió mientras la ordenabas. Recargá la página y probá de nuevo.";
   }
-
-  const r = await reorderShelf(env.DB, estante, ids, Astro.locals.email);
-  if (r.ok) return Astro.redirect(conAviso("/productos", "orden"), 303);
-  problema = r.reason ?? "No se pudo guardar el orden.";
 }
 
-const estantes = await Promise.all(
+const completos = await Promise.all(
   ESTANTES.map(async (e) => ({ ...e, productos: await listShelfForAdmin(env.DB, e.id) })),
 );
+const estantes = completos.map((e) => ({ ...e, productos: e.productos.filter((p) => p.isVisible !== verOcultos) }));
+
+const productos = completos.flatMap((e) => e.productos);
+const visibles = productos.filter((p) => p.isVisible).length;
+const pestanas = [
+  { titulo: "En la tienda", href: "/productos", cantidad: visibles, activa: !verOcultos },
+  { titulo: "Ocultos", href: "/productos?ver=ocultos", cantidad: productos.length - visibles, activa: verOcultos },
+];
 ---
 
 <Admin titulo="Productos" pestana="productos">
@@ -47,6 +61,16 @@ const estantes = await Promise.all(
 
   {problema && <div class="aviso aviso--error" role="alert"><div><b>No se guardó el orden.</b><small>{problema}</small></div></div>}
 
+  <nav class="filtro" aria-label="Qué productos ver">
+    {
+      pestanas.map((p) => (
+        <a href={p.href} aria-current={p.activa ? "page" : undefined}>
+          {p.titulo} <span>{p.cantidad}</span>
+        </a>
+      ))
+    }
+  </nav>
+
   {
     estantes.map((estante) => (
       <section class="estante" aria-labelledby={`estante-${estante.id}`}>
@@ -55,7 +79,7 @@ const estantes = await Promise.all(
           <span>{estante.productos.length}</span>
         </h2>
         {estante.productos.length === 0 ? (
-          <p class="nota">Este estante está vacío.</p>
+          <p class="nota">{verOcultos ? "No hay nada oculto en este estante." : "No hay nada a la vista en este estante."}</p>
         ) : (
           <ul class="lista" data-ordenable={estante.id}>
             {estante.productos.map((p, i) => (
@@ -66,10 +90,9 @@ const estantes = await Promise.all(
                 <a class="item__txt" href={`/productos/${p.id}`}>
                   <b>{p.name}</b>
                   <small>{p.detail} · {formatArs(p.priceCashArs)}</small>
-                  {(p.isNew || !p.isVisible || p.askStock) && (
+                  {(p.isNew || p.askStock) && (
                     <span class="chips">
                       {p.isNew && <span class="chip chip--tostado">Nuevo</span>}
-                      {!p.isVisible && <span class="chip">Oculto</span>}
                       {p.askStock && <span class="chip">Consultar stock</span>}
                     </span>
                   )}
@@ -93,7 +116,13 @@ const estantes = await Promise.all(
     ))
   }
 
-  <p class="nota">Ordenados como salen en los estantes del sitio. Arrastrá desde las rayitas, o usá las flechas.</p>
+  <p class="nota">
+    {
+      verOcultos
+        ? "Estos no se ven en el sitio. Para mostrar uno, entrá y prendé “Visible en la tienda”."
+        : "Ordenados como salen en los estantes del sitio. Arrastrá desde las rayitas, o usá las flechas."
+    }
+  </p>
 </Admin>
 
 <script>
@@ -102,6 +131,39 @@ const estantes = await Promise.all(
 </script>
 
 <style>
+  .filtro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--linea);
+    border-radius: 10px;
+    background: var(--color-sombra);
+  }
+
+  .filtro a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    border-radius: 7px;
+    font-size: 14px;
+    text-decoration: none;
+    color: var(--color-ceniza);
+  }
+
+  .filtro a[aria-current="page"] {
+    background: var(--color-piedra);
+    box-shadow: inset 0 -2px 0 var(--color-tostado);
+    color: var(--color-hueso);
+  }
+
+  .filtro span {
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
   .estante {
     display: grid;
     gap: 8px;

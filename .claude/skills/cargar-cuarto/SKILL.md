@@ -70,7 +70,7 @@ Abrir `https://admin.falcocafe.com.ar/productos`. Si aparece el login de Cloudfl
 al dueño que entre **en el panel del navegador de la app** (la sesión de su Chrome no sirve ahí) y
 esperar.
 
-Fijarse primero si el café ya está en la lista. Si está, no duplicarlo: preguntar si hay que
+Fijarse primero si el café ya está, **en las dos pestañas**: "En la tienda" y "Ocultos". Si está, no duplicarlo: preguntar si hay que
 actualizarlo.
 
 En `/productos/nuevo`, **elegir primero el Tipo "Café"**: eso muestra el origen y completa las
