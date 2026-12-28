@@ -15,6 +15,9 @@ const producto = !nuevo && Number.isInteger(id) ? await getProductForAdmin(env.D
 if (!nuevo && !producto) return Astro.redirect("/productos", 303);
 const [cafe] = producto?.coffeeId ? await listCoffeesByIds(env.DB, [producto.coffeeId]) : [];
 
+// Un producto oculto vuelve a la pestaña de ocultos, que es donde está.
+const lista = producto && !producto.isVisible ? "/productos?ver=ocultos" : "/productos";
+
 let valores: ProductoForm = producto ? productoAForm(producto, cafe) : PRODUCTO_VACIO;
 let errores: Record<string, string> = {};
 let problema = "";
@@ -26,7 +29,7 @@ if (Astro.request.method === "POST") {
     if (r.ok) {
       // Su foto ya no la usa nadie.
       if (producto.imageKey) await env.PHOTOS.delete(producto.imageKey);
-      return Astro.redirect(conAviso("/productos", "producto-borrado", producto.name), 303);
+      return Astro.redirect(conAviso(lista, "producto-borrado", producto.name), 303);
     }
     problema = r.reason ?? "No se pudo borrar.";
   } else {
@@ -68,7 +71,7 @@ const esRopa = valores.kind === "apparel";
 
 <Admin titulo={titulo} pestana="productos">
   <Fragment slot="barra">
-    <a class="atras" href="/productos">‹ Productos</a>
+    <a class="atras" href={lista}>‹ Productos</a>
     {
       producto?.isVisible && (
         <a class="enlace" href={`${sitio}/tienda/${producto.slug}`} target="_blank" rel="noopener">Ver en el sitio ↗</a>
